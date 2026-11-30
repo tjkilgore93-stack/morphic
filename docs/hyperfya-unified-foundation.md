@@ -227,19 +227,19 @@ The first database-backed authority layer is now implemented in this branch.
 - Membership helper functions use fixed search paths and `SECURITY DEFINER` to avoid recursive RLS checks; they expose only boolean authorization results.
 - Suspended workspaces and inactive memberships fail the active membership check.
 - Founder membership identity cannot be reassigned, demoted, or suspended through ordinary membership updates.
-- Founders may appoint admins; admins may assign manager/member roles but cannot create or promote another admin.
+- Founders may appoint admins; admins may assign manager/member roles but cannot create, promote, or manage another admin.
 - Module grants require founder/admin authority and an active target membership.
-- Only a different founder can approve a founder-gated request; self-approval is denied.
+- Only a different founder can approve a founder-gated request; self-approval is denied. A founder with an explicit Governance grant can enter the Governance module to review and administer requests; this does not waive action-level approval requirements for other members.
 - Approved requests require a future expiry. Request identity and submitted reason are immutable after submission.
 - Admins may revoke pending requests only after the requester has been suspended or revoked.
 - Approval events have no runtime UPDATE/DELETE grant and are protected by RLS.
 - Membership suspension/revocation is performed transactionally with active module-grant revocation and pending-approval closure by the repository operation.
 
-**Server-side repository:** `lib/hyperfya/workspaces/repository.ts` derives the actor from the configured server auth provider, then uses `withRLS` for workspace creation, workspace listing, access resolution, module approval requests/decisions, module grants, member role changes, roster reads, and membership suspension/revocation. Workspace creation atomically creates the founder membership and initial Command Center/AI Studio grants.
+**Server-side repository:** `lib/hyperfya/workspaces/repository.ts` derives the actor from the configured server auth provider, then uses `withRLS` for workspace creation, workspace listing, access resolution, module approval requests/decisions, module grants, member role changes, roster reads, and membership suspension/revocation. Workspace creation atomically creates the founder membership and initial Command Center, AI Studio, and Governance grants. Founder access to Governance is required to administer approval requests.
 
 **Typed database integration:** `lib/db/hyperfya-workspace-schema.ts` defines the new tables for Drizzle queries; `lib/db/index.ts` registers them with the runtime database client. The SQL migration remains authoritative for RLS policies, triggers, and constraints.
 
-**PostgreSQL integration coverage:** `lib/db/__tests__/workspace-authority.integration.test.ts` exercises cross-workspace isolation, grant visibility, member grant denial, admin promotion denial, founder-only approval, self-approval denial, approval expiry, and grant/request revocation after membership suspension. These tests are configured for the disposable PostgreSQL 17 CI service.
+**PostgreSQL integration coverage:** `lib/db/__tests__/workspace-authority.integration.test.ts` exercises cross-workspace isolation, grant visibility, member grant denial, admin promotion denial, founder-only approval, self-approval denial, approval expiry, and grant/request revocation after membership suspension. These tests are configured for the disposable PostgreSQL 17 CI service. The CI workflow also exposes a manual `workflow_dispatch` trigger; the GitHub connector has not produced an Actions run for API-created commits, so a manual GitHub Actions run is still needed to obtain execution results.
 
 **Not yet connected:** workspace creation and administration are not yet exposed through UI routes/server actions; no invitation or account-linking flow exists; the migration has not been applied to the existing Hyperfya Auth project or any production database. Do not treat this as deployed or production-ready.
 
