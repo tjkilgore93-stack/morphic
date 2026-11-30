@@ -135,6 +135,6 @@ Morphic's existing Supabase provider resolves users from the Supabase project co
 
 ## Access-policy implementation status
 
-The development branch now contains `lib/hyperfya/security/module-access.ts` and focused Vitest coverage. The policy requires a server-resolved active membership, a matching authenticated user ID, an explicit module grant, and an independent approver for approval-gated modules. Planned integrations remain denied. This is a pure policy layer only: it is not yet connected to routes or actions because the authoritative membership and approval stores do not exist in the inspected Hyperfya Auth schema.
+The development branch now contains `lib/hyperfya/security/module-access.ts` and focused Vitest coverage. The policy requires a server-resolved active membership, a matching authenticated user ID, an explicit module grant, and a separate founder approval for approval-gated modules. Planned integrations remain denied. This is a pure policy layer only: it is not yet connected to routes or actions because the authoritative membership and approval stores do not exist in the inspected Hyperfya Auth schema.
 
 The repository CI workflow currently runs on pushes to `main` and pull requests targeting `main`; it does not run on pushes to this feature branch. No pull request has been opened. Consequently the new tests, lint, typecheck, formatting, and build remain unexecuted and must not be described as passing.
