@@ -143,6 +143,18 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
     expect(rows).toEqual([])
   })
 
+  it('does not let an admin change another admin membership', async () => {
+    const rows = await withRLS(adminA, tx =>
+      tx.execute(sql`
+        UPDATE workspace_members
+        SET status = 'suspended'
+        WHERE workspace_id = ${workspaceA} AND user_id = ${adminA}
+        RETURNING user_id
+      `)
+    )
+    expect(rows).toEqual([])
+  })
+
   it('does not let an admin promote a user to admin', async () => {
     await expect(
       withRLS(adminA, tx =>
