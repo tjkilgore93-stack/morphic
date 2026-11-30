@@ -95,12 +95,33 @@ AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.workspace_members AS wm
+    INNER JOIN public.workspaces AS w ON w.id = wm.workspace_id
+    WHERE wm.workspace_id = p_workspace_id
+      AND wm.user_id = nullif(current_setting('app.current_user_id', true), '')
+      AND wm.status = 'active'
+      AND w.status = 'active'
+      AND wm.role = ANY (p_allowed_roles)
+  );
+$$;
+--> statement-breakpoint
+CREATE FUNCTION "hyperfya_has_workspace_role_any_status"(
+  p_workspace_id varchar,
+  p_allowed_roles text[]
+) RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.workspace_members AS wm
     WHERE wm.workspace_id = p_workspace_id
       AND wm.user_id = nullif(current_setting('app.current_user_id', true), '')
       AND wm.status = 'active'
       AND wm.role = ANY (p_allowed_roles)
   );
-$$;
+$;
 --> statement-breakpoint
 CREATE FUNCTION "hyperfya_is_workspace_owner"(
   p_workspace_id varchar,
@@ -129,8 +150,8 @@ BEGIN
   IF NEW.workspace_id <> OLD.workspace_id OR NEW.user_id <> OLD.user_id THEN
     RAISE EXCEPTION 'Workspace membership identity is immutable';
   END IF;
-  IF OLD.role = 'founder' AND NEW.role <> 'founder' THEN
-    RAISE EXCEPTION 'Founder role cannot be changed by a membership update';
+  IF OLD.role = 'founder' AND (NEW.role <> 'founder' OR NEW.status <> 'active') THEN
+    RAISE EXCEPTION 'Founder membership cannot be demoted or suspended';
   END IF;
   IF NEW.role = 'founder'
      AND NOT public.hyperfya_is_workspace_owner(NEW.workspace_id, NEW.user_id) THEN
@@ -165,10 +186,10 @@ WITH CHECK (owner_user_id = nullif(current_setting('app.current_user_id', true),
 --> statement-breakpoint
 CREATE POLICY "workspace_founder_update_workspace"
 ON "workspaces" FOR UPDATE TO public
-USING (public.hyperfya_has_workspace_role(id, ARRAY['founder']))
+USING (public.hyperfya_has_workspace_role_any_status(id, ARRAY['founder']))
 WITH CHECK (
   owner_user_id = nullif(current_setting('app.current_user_id', true), '')
-  AND public.hyperfya_has_workspace_role(id, ARRAY['founder'])
+  AND public.hyperfya_has_workspace_role_any_status(id, ARRAY['founder'])
 );
 --> statement-breakpoint
 CREATE POLICY "workspace_members_read_roster"
