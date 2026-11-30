@@ -209,8 +209,13 @@ WITH CHECK (
   )
   OR
   (
-    role <> 'founder'
-    AND public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin'])
+    role IN ('admin','manager','member')
+    AND public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder'])
+  )
+  OR
+  (
+    role IN ('manager','member')
+    AND public.hyperfya_has_workspace_role(workspace_id, ARRAY['admin'])
   )
 );
 --> statement-breakpoint
@@ -218,8 +223,8 @@ CREATE POLICY "workspace_founder_admin_update_membership"
 ON "workspace_members" FOR UPDATE TO public
 USING (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']))
 WITH CHECK (
-  role <> 'founder'
-  OR public.hyperfya_is_workspace_owner(workspace_id, user_id)
+  (role <> 'founder' OR public.hyperfya_is_workspace_owner(workspace_id, user_id))
+  AND (role <> 'admin' OR public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder']))
 );
 --> statement-breakpoint
 CREATE POLICY "module_grants_read_self_or_managers"
@@ -229,13 +234,21 @@ USING (
   OR public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin','manager'])
 );
 --> statement-breakpoint
-CREATE POLICY "module_grants_manage_founder_admin"
-ON "module_grants" FOR ALL TO public
-USING (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']))
+CREATE POLICY "module_grants_insert_founder_admin"
+ON "module_grants" FOR INSERT TO public
 WITH CHECK (
   public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin'])
   AND granted_by_user_id = nullif(current_setting('app.current_user_id', true), '')
 );
+--> statement-breakpoint
+CREATE POLICY "module_grants_update_founder_admin"
+ON "module_grants" FOR UPDATE TO public
+USING (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']))
+WITH CHECK (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']));
+--> statement-breakpoint
+CREATE POLICY "module_grants_delete_founder_admin"
+ON "module_grants" FOR DELETE TO public
+USING (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']));
 --> statement-breakpoint
 CREATE POLICY "approval_requests_read_requester_or_managers"
 ON "approval_requests" FOR SELECT TO public
@@ -248,6 +261,7 @@ CREATE POLICY "approval_requests_submit_self"
 ON "approval_requests" FOR INSERT TO public
 WITH CHECK (
   requester_user_id = nullif(current_setting('app.current_user_id', true), '')
+  AND public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin','manager','member'])
   AND status = 'pending'
   AND decided_by_user_id IS NULL
   AND decided_at IS NULL
