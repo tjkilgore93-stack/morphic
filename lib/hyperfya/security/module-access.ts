@@ -1,0 +1,86 @@
+import { getHyperfyaModule } from '@/lib/hyperfya/modules'
+
+/**
+ * These values must be assembled server-side from the authenticated session,
+ * the workspace membership store, and the approval register. Never accept
+ * them from request bodies, query parameters, or client component props.
+ */
+export interface VerifiedWorkspaceAccess {
+  userId: string
+  membershipStatus: 'active' | 'suspended' | 'revoked'
+  /** Explicit module grants resolved by a trusted server-side data source. */
+  moduleGrants: readonly string[]
+}
+
+export interface VerifiedModuleApproval {
+  moduleId: string
+  status: 'approved' | 'pending' | 'rejected' | 'revoked'
+  approvedByUserId: string
+}
+
+export type ModuleAccessReason =
+  | 'allowed'
+  | 'unauthenticated'
+  | 'membership-missing'
+  | 'membership-inactive'
+  | 'module-unknown'
+  | 'module-not-integrated'
+  | 'grant-missing'
+  | 'approval-required'
+  | 'approval-invalid'
+
+export interface ModuleAccessDecision {
+  allowed: boolean
+  reason: ModuleAccessReason
+}
+
+/**
+ * Fail-closed module access policy.
+ *
+ * A registry status or a navigation link is never an authorization grant.
+ * Callers must resolve the current identity and membership on the server.
+ * Planned integrations remain unavailable; approval-gated modules require
+ * an independently approved, module-specific approval record.
+ */
+export function authorizeHyperfyaModuleAccess(input: {
+  userId: string | null | undefined
+  access: VerifiedWorkspaceAccess | null | undefined
+  moduleId: string
+  approval?: VerifiedModuleApproval | null
+}): ModuleAccessDecision {
+  const { userId, access, moduleId, approval } = input
+
+  if (!userId) return { allowed: false, reason: 'unauthenticated' }
+  if (!access) return { allowed: false, reason: 'membership-missing' }
+  if (access.userId !== userId) {
+    return { allowed: false, reason: 'membership-missing' }
+  }
+  if (access.membershipStatus !== 'active') {
+    return { allowed: false, reason: 'membership-inactive' }
+  }
+
+  const module = getHyperfyaModule(moduleId)
+  if (!module) return { allowed: false, reason: 'module-unknown' }
+  if (module.status === 'planned') {
+    return { allowed: false, reason: 'module-not-integrated' }
+  }
+
+  if (!access.moduleGrants.includes(moduleId)) {
+    return { allowed: false, reason: 'grant-missing' }
+  }
+
+  if (module.status === 'approval-gated') {
+    if (!approval || approval.moduleId !== moduleId) {
+      return { allowed: false, reason: 'approval-required' }
+    }
+    if (
+      approval.status !== 'approved' ||
+      !approval.approvedByUserId ||
+      approval.approvedByUserId === userId
+    ) {
+      return { allowed: false, reason: 'approval-invalid' }
+    }
+  }
+
+  return { allowed: true, reason: 'allowed' }
+}
