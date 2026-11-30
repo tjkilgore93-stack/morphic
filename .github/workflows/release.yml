@@ -13,6 +13,8 @@ jobs:
   gate:
     name: Select target branch and validate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
       prerelease: ${{ steps.check.outputs.prerelease }}
@@ -83,6 +85,20 @@ jobs:
     permissions:
       contents: write
       packages: write
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: morphic_owner
+          POSTGRES_PASSWORD: morphic_owner_password
+          POSTGRES_DB: morphic_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U morphic_owner -d morphic_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -90,10 +106,39 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 'latest'
+          bun-version: 1.2.12
 
       - name: Install deps
-        run: bun install
+        run: bun install --frozen-lockfile
+
+      - name: Create non-owner RLS test role for existing tables
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE app_user LOGIN PASSWORD 'app_user_password' NOSUPERUSER NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE morphic_test TO app_user;
+          GRANT USAGE ON SCHEMA public TO app_user;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
+          SQL
+        env:
+          DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
+
+      - name: Apply migrations to disposable PostgreSQL
+        run: bun run lib/db/migrate.ts
+        env:
+          DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
+          DATABASE_SSL_DISABLED: 'true'
+
+      - name: Run complete test suite
+        run: bun run test
+        env:
+          DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
+          DATABASE_RESTRICTED_URL: postgresql://app_user:app_user_password@localhost:5432/morphic_test
+          DATABASE_SSL_DISABLED: 'true'
+          NODE_ENV: test
+
+      - name: Format check
+        run: bun run format:check
 
       - name: Typecheck
         run: bun run typecheck
@@ -104,7 +149,8 @@ jobs:
       - name: Build
         run: bun run build
         env:
-          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+          DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
+          DATABASE_SSL_DISABLED: 'true'
 
       # Optional: attach build artifacts to the release
       # - name: Archive Next.js build output
