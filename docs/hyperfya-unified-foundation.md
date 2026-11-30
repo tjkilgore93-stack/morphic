@@ -138,3 +138,24 @@ Morphic's existing Supabase provider resolves users from the Supabase project co
 The development branch now contains `lib/hyperfya/security/module-access.ts` and focused Vitest coverage. The policy requires a server-resolved active membership, a matching authenticated user ID, an explicit module grant, and a separate founder approval for approval-gated modules. Planned integrations remain denied. This is a pure policy layer only: it is not yet connected to routes or actions because the authoritative membership and approval stores do not exist in the inspected Hyperfya Auth schema.
 
 The repository CI workflow currently runs on pushes to `main` and pull requests targeting `main`; it does not run on pushes to this feature branch. No pull request has been opened. Consequently the new tests, lint, typecheck, formatting, and build remain unexecuted and must not be described as passing.
+
+### Preferred identity integration path for staging
+
+The source review confirms Morphic's Supabase auth adapter uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for identity/session operations, while Morphic application records are stored through its separate Drizzle `DATABASE_URL`. The Supabase project is therefore an authentication dependency, not Morphic's application database.
+
+The least-complex staging candidate is to use the existing Hyperfya Auth project as the Supabase Auth provider for a **separate Morphic staging deployment**, without changing Morphic's production environment or the Hyperfya Auth schema:
+
+```env
+AUTH_PROVIDER=supabase
+ENABLE_AUTH=true
+NEXT_PUBLIC_SUPABASE_URL=<Hyperfya Auth project URL>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<Hyperfya Auth publishable key>
+SUPABASE_SECRET_KEY=<Hyperfya Auth secret key; server-side only>
+DATABASE_URL=<Morphic application database connection>
+```
+
+The secret key is only needed for privileged account deletion and must never use a `NEXT_PUBLIC_` prefix. If it is not configured, account deletion should remain unavailable rather than weakening key handling. Configure the Hyperfya Auth project's allowed redirect URLs for the staging origin before attempting sign-in.
+
+A read-only count query found zero rows in `auth.users` at inspection time, so the Hyperfya Auth project appears unused and clean for a first staging identity test. This does **not** prove that Morphic's own application database is empty or that existing Morphic user IDs can be discarded. Preserve all existing Morphic records; do not match or rewrite ownership by email. Before rollout, inventory existing Morphic user IDs and define an explicit migration/linking plan if they represent existing accounts.
+
+This is a staging recommendation only. No environment variables, auth settings, redirect allowlists, database schemas, or deployments were changed. Validate sign-in, sign-out, refresh, password recovery, account deletion controls, and cross-user data isolation in staging before considering any production switch.
