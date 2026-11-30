@@ -289,7 +289,13 @@ WITH CHECK (
 --> statement-breakpoint
 CREATE POLICY "workspace_founder_admin_update_membership"
 ON "workspace_members" FOR UPDATE TO public
-USING (public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin']))
+USING (
+  public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder'])
+  OR (
+    role <> 'admin'
+    AND public.hyperfya_has_workspace_role(workspace_id, ARRAY['admin'])
+  )
+)
 WITH CHECK (
   (role <> 'founder' OR public.hyperfya_is_workspace_owner(workspace_id, user_id))
   AND (role <> 'admin' OR public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder']))
