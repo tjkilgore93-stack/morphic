@@ -5,7 +5,7 @@ on:
   push:
     branches: [main, feature/hyperfya-workspace-foundation]
   pull_request:
-    branches: [main]
+    branches: [main, feature/hyperfya-workspace-foundation]
 
 permissions:
   contents: read
