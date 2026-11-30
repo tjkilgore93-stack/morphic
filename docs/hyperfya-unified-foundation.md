@@ -244,3 +244,16 @@ The first database-backed authority layer is now implemented in this branch.
 **Not yet connected:** workspace creation and administration are not yet exposed through UI routes/server actions; no invitation or account-linking flow exists; the migration has not been applied to the existing Hyperfya Auth project or any production database. Do not treat this as deployed or production-ready.
 
 **Validation status:** GitHub currently reports no Actions runs/checks for the latest feature-branch commits. The tests and CI environment are authored, but no test, type-check, lint, formatting, or build result has been observed. Run the full pipeline and resolve failures before wiring these operations into the UI.
+
+### Authenticated workspace entry UI — development branch only
+
+The Command Center now resolves the current account through Morphic's configured server-side auth provider and displays only workspaces returned by the RLS-scoped `listMyWorkspaces()` repository query.
+
+Added:
+- `app/workspace/actions.ts`: server action for workspace creation, with server-side input validation and generic user-facing failure handling.
+- `components/workspace/create-workspace-form.tsx`: mobile-friendly form that submits to the server action and refreshes the server-rendered workspace list.
+- `app/workspace/page.tsx`: authenticated workspace list and creation entry point. Anonymous sessions are not offered workspace creation; storage failures do not pretend that a workspace was created.
+
+**Still intentionally deferred:** invitations, email delivery, account linking, workspace switching, team roster controls, and module-level route enforcement. These need an explicit invitation lifecycle and must not be simulated with manually entered user IDs or UI-only role checks. Existing module cards are navigation/availability indicators, not security grants; protected routes still need to call the server-side authorization repository before they expose data or actions.
+
+**Validation:** this UI code is committed to the isolated branch but has not yet been type-checked, linted, built, or exercised against the disposable PostgreSQL CI service. The manual Actions trigger remains available.
