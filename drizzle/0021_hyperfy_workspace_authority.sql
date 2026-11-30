@@ -168,7 +168,7 @@ ON "workspaces" FOR UPDATE TO public
 USING (public.hyperfya_has_workspace_role(id, ARRAY['founder']))
 WITH CHECK (
   owner_user_id = nullif(current_setting('app.current_user_id', true), '')
-  AND public.hyperfyA_has_workspace_role(id, ARRAY['founder'])
+  AND public.hyperfya_has_workspace_role(id, ARRAY['founder'])
 );
 --> statement-breakpoint
 CREATE POLICY "workspace_members_read_roster"
@@ -220,7 +220,7 @@ CREATE POLICY "approval_requests_read_requester_or_managers"
 ON "approval_requests" FOR SELECT TO public
 USING (
   requester_user_id = nullif(current_setting('app.current_user_id', true), '')
-  OR public.hyperfyA_has_workspace_role(workspace_id, ARRAY['founder','admin','manager'])
+  OR public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin','manager'])
 );
 --> statement-breakpoint
 CREATE POLICY "approval_requests_submit_self"
@@ -236,13 +236,16 @@ CREATE POLICY "approval_requests_founder_decide"
 ON "approval_requests" FOR UPDATE TO public
 USING (
   public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder'])
+  AND requester_user_id <> nullif(current_setting('app.current_user_id', true), '')
   AND status IN ('pending','approved')
 )
 WITH CHECK (
   public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder'])
+  AND requester_user_id <> nullif(current_setting('app.current_user_id', true), '')
   AND decided_by_user_id = nullif(current_setting('app.current_user_id', true), '')
   AND decided_at IS NOT NULL
   AND status IN ('approved','rejected','revoked','expired')
+  AND (status <> 'approved' OR (expires_at IS NOT NULL AND expires_at > now()))
 );
 --> statement-breakpoint
 CREATE POLICY "approval_events_read_managers"
