@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/hyperfya-workspace-foundation]
   pull_request:
     branches: [main]
 
