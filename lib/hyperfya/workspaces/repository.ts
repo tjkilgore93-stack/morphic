@@ -1,9 +1,16 @@
 import { and, desc, eq, gt } from 'drizzle-orm'
 
 import { getAuthProvider } from '@/lib/auth/provider'
-import { approvalEvents, approvalRequests, moduleGrants, workspaceMembers, workspaces } from '@/lib/db/hyperfya-workspace-schema'
+import {
+  approvalEvents,
+  approvalRequests,
+  moduleGrants,
+  workspaceMembers,
+  workspaces
+} from '@/lib/db/hyperfya-workspace-schema'
 import { generateId } from '@/lib/db/schema'
 import { withRLS } from '@/lib/db/with-rls'
+import { getHyperfyaModule } from '@/lib/hyperfya/modules'
 import { authorizeHyperfyaModuleAccess } from '@/lib/hyperfya/security/module-access'
 import type {
   VerifiedModuleApproval,
@@ -215,6 +222,10 @@ export async function requestModuleApproval(input: {
   reason: string
 }) {
   const user = await requireCurrentUser()
+  const module = getHyperfyaModule(input.moduleId)
+  if (!module || module.status === 'planned') {
+    throw new Error('Approval requests are limited to known, integrated modules.')
+  }
   const action = input.action.trim()
   const reason = input.reason.trim()
   if (!action || action.length > 160) {
@@ -418,6 +429,10 @@ export async function grantWorkspaceModuleAccess(input: {
   moduleId: string
 }) {
   const user = await requireCurrentUser()
+  const module = getHyperfyaModule(input.moduleId)
+  if (!module || module.status === 'planned') {
+    throw new Error('Module grants are limited to known, integrated modules.')
+  }
   return withRLS(user.id, async tx => {
     const [member] = await tx
       .select({ status: workspaceMembers.status })
