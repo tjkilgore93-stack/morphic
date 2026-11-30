@@ -1,3 +1,5 @@
+import 'server-only'
+
 import { and, desc, eq, gt } from 'drizzle-orm'
 
 import { getAuthProvider } from '@/lib/auth/provider'
@@ -18,12 +20,16 @@ import type {
 } from '@/lib/hyperfya/security/module-access'
 
 export type WorkspaceRole = 'founder' | 'admin' | 'manager' | 'member'
+
 export type WorkspaceMemberStatus = 'active' | 'suspended' | 'revoked'
+
 export type ApprovalDecision = 'approved' | 'rejected'
 
 async function requireCurrentUser() {
   const user = await getAuthProvider().getCurrentUser()
-  if (!user) throw new Error('Authentication is required for workspace access.')
+  if (!user) {
+    throw new Error('Authentication is required for workspace access.')
+  }
   return user
 }
 
@@ -225,7 +231,9 @@ export async function requestModuleApproval(input: {
   const user = await requireCurrentUser()
   const module = getHyperfyaModule(input.moduleId)
   if (!module || module.status === 'planned') {
-    throw new Error('Approval requests are limited to known, integrated modules.')
+    throw new Error(
+      'Approval requests are limited to known, integrated modules.'
+    )
   }
   const action = input.action.trim()
   const reason = input.reason.trim()
@@ -343,7 +351,9 @@ export async function setWorkspaceMemberStatus(input: {
       .returning()
 
     if (!member) {
-      throw new Error('Member not found or the current user cannot manage this membership.')
+      throw new Error(
+        'Member not found or the current user cannot manage this membership.'
+      )
     }
 
     if (input.status !== 'active') {
@@ -376,7 +386,8 @@ export async function setWorkspaceMemberStatus(input: {
             status: 'revoked',
             decidedByUserId: user.id,
             decidedAt: now,
-            decisionNote: 'Automatically revoked when workspace membership was suspended or revoked.'
+            decisionNote:
+              'Automatically revoked when workspace membership was suspended or revoked.'
           })
           .where(
             and(
@@ -395,7 +406,10 @@ export async function setWorkspaceMemberStatus(input: {
               approvalRequestId: request.id,
               actorUserId: user.id,
               eventType: 'membership_access_revoked',
-              details: { memberUserId: input.memberUserId, membershipStatus: input.status }
+              details: {
+                memberUserId: input.memberUserId,
+                membershipStatus: input.status
+              }
             }))
           )
         }
@@ -461,7 +475,11 @@ export async function grantWorkspaceModuleAccess(input: {
         status: 'active'
       })
       .onConflictDoUpdate({
-        target: [moduleGrants.workspaceId, moduleGrants.userId, moduleGrants.moduleId],
+        target: [
+          moduleGrants.workspaceId,
+          moduleGrants.userId,
+          moduleGrants.moduleId
+        ],
         set: {
           grantedByUserId: user.id,
           status: 'active',
@@ -476,7 +494,9 @@ export async function grantWorkspaceModuleAccess(input: {
   })
 }
 
-/** Role changes are checked against the founder/admin hierarchy by PostgreSQL RLS. */
+/**
+ * Role changes are checked against the founder/admin hierarchy by PostgreSQL RLS.
+ */
 export async function setWorkspaceMemberRole(input: {
   workspaceId: string
   memberUserId: string
