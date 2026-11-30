@@ -4,6 +4,7 @@ import postgres from 'postgres'
 
 import * as relations from './relations'
 import * as schema from './schema'
+import * as hyperfyaWorkspaceSchema from './hyperfya-workspace-schema'
 
 // For server-side usage only
 // Use restricted user for application if available, otherwise fall back to regular user
@@ -49,7 +50,7 @@ const createDatabase = (url: string) => {
   })
 
   return drizzle(client, {
-    schema: { ...schema, ...relations }
+    schema: { ...schema, ...hyperfyaWorkspaceSchema, ...relations }
   })
 }
 
