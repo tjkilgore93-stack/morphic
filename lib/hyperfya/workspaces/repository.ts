@@ -2,7 +2,6 @@ import { and, desc, eq, gt } from 'drizzle-orm'
 
 import { getAuthProvider } from '@/lib/auth/provider'
 import { approvalEvents, approvalRequests, moduleGrants, workspaceMembers, workspaces } from '@/lib/db/hyperfya-workspace-schema'
-import { db } from '@/lib/db'
 import { generateId } from '@/lib/db/schema'
 import { withRLS } from '@/lib/db/with-rls'
 import { authorizeHyperfyaModuleAccess } from '@/lib/hyperfya/security/module-access'
