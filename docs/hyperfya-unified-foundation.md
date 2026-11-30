@@ -117,3 +117,24 @@ No production release until build, lint, typecheck, authorization, isolation, au
 - No database migrations or data consolidation.
 - No merging GitSync, Hyperfy, Ingestion Engine, or Dynafuse Operations source into Morphic.
 - No enabling billing, payment entitlements, or production automation.
+
+## Verified Hyperfya Auth integration findings
+
+Read-only inspection of the existing `Hyperfya Auth` Supabase project (ref `yxrspvibmnfgnytijedd`) on 2026-11-30 found:
+
+- Project status is healthy and its Postgres engine is version 17.
+- The only application table in the inspected `public` schema is `profiles`.
+- `profiles.id` is a UUID primary key referencing `auth.users.id`; RLS is enabled.
+- The table currently has zero rows.
+- Its four policies restrict select, insert, update, and delete to the matching authenticated user via `auth.uid() = id`.
+- No workspace-membership table, module-grant table, or approval register was present in the inspected public schema.
+
+Morphic's existing Supabase provider resolves users from the Supabase project configured for Morphic and returns that provider's UUID as `AppUser.id`. It does not establish that this UUID belongs to the separate Hyperfya Auth project. Pointing Morphic at Hyperfya Auth or joining user records by email/UUID without an explicit identity design would therefore be unsafe.
+
+**Integration decision remains open:** select and document one supported identity bridge (for example, a verified OIDC/JWT trust arrangement or a deliberate account-linking mapping) before wiring authentication. Then create or designate an authoritative workspace membership/grant source and approval register. Do not use Supabase `user_metadata` as an authorization source; it is user-editable. No schema, auth settings, users, or sessions were changed during this inspection.
+
+## Access-policy implementation status
+
+The development branch now contains `lib/hyperfya/security/module-access.ts` and focused Vitest coverage. The policy requires a server-resolved active membership, a matching authenticated user ID, an explicit module grant, and an independent approver for approval-gated modules. Planned integrations remain denied. This is a pure policy layer only: it is not yet connected to routes or actions because the authoritative membership and approval stores do not exist in the inspected Hyperfya Auth schema.
+
+The repository CI workflow currently runs on pushes to `main` and pull requests targeting `main`; it does not run on pushes to this feature branch. No pull request has been opened. Consequently the new tests, lint, typecheck, formatting, and build remain unexecuted and must not be described as passing.
