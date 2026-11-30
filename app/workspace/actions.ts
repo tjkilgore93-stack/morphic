@@ -10,7 +10,6 @@ export type WorkspaceActionResult = {
 }
 
 export async function createWorkspaceAction(
-  _previousState: WorkspaceActionResult,
   formData: FormData
 ): Promise<WorkspaceActionResult> {
   const name = String(formData.get('name') ?? '').trim()
