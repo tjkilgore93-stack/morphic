@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 
 import { Button } from '@/components/ui/button'
@@ -9,23 +9,28 @@ import { createWorkspaceAction } from '@/app/workspace/actions'
 
 export function CreateWorkspaceForm() {
   const router = useRouter()
-  const [pending, startTransition] = useTransition()
+  const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError(null)
     const form = event.currentTarget
     const formData = new FormData(form)
-    startTransition(async () => {
-      const result = await createWorkspaceAction({ success: false }, formData)
-      if (!result.success) {
-        setError(result.error ?? 'Workspace could not be created.')
-        return
-      }
-      form.reset()
-      router.refresh()
-    })
+    setPending(true)
+    void createWorkspaceAction({ success: false }, formData)
+      .then(result => {
+        if (!result.success) {
+          setError(result.error ?? 'Workspace could not be created.')
+          return
+        }
+        form.reset()
+        router.refresh()
+      })
+      .catch(() => {
+        setError('Workspace could not be created. Please try again.')
+      })
+      .finally(() => setPending(false))
   }
 
   return (
