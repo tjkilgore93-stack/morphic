@@ -159,3 +159,38 @@ The secret key is only needed for privileged account deletion and must never use
 A read-only count query found zero rows in `auth.users` at inspection time, so the Hyperfya Auth project appears unused and clean for a first staging identity test. This does **not** prove that Morphic's own application database is empty or that existing Morphic user IDs can be discarded. Preserve all existing Morphic records; do not match or rewrite ownership by email. Before rollout, inventory existing Morphic user IDs and define an explicit migration/linking plan if they represent existing accounts.
 
 This is a staging recommendation only. No environment variables, auth settings, redirect allowlists, database schemas, or deployments were changed. Validate sign-in, sign-out, refresh, password recovery, account deletion controls, and cross-user data isolation in staging before considering any production switch.
+
+## Database authorization boundary — verified
+
+Morphic's `lib/db/with-rls.ts` uses a PostgreSQL transaction and `set_config('app.current_user_id', userId, true)`; the third argument makes the setting transaction-local. This is the correct isolation pattern for pooled connections when every protected operation uses `withRLS`. Do not set this identity with a session-wide `SET`, and do not run user-scoped queries outside the transaction callback.
+
+Important limitation: `withOptionalRLS(null, callback)` deliberately executes against the base database connection without a user RLS context. This is suitable only for explicitly public/system operations. Workspace membership, module grants, approvals, files, and integration credentials must never use the null-user path. A route must derive its user ID from `getCurrentUser()` on the server; never accept the identity from a request body or client-provided parameter.
+
+### Proposed Morphic application-database tables (design only; not migrated)
+
+Keep authorization records in Morphic's application Postgres database, not in the Hyperfya Auth `public` schema. Supabase Auth remains the identity authority; Morphic stores only the verified Supabase subject ID as an opaque text value.
+
+| Table | Purpose | Key controls |
+|---|---|---|
+| `workspaces` | Tenant/workspace root | Immutable ID, name, lifecycle status, created timestamp |
+| `workspace_members` | User-to-workspace relationship | Unique workspace + auth subject; active/suspended/revoked; role; invited/accepted timestamps |
+| `module_grants` | Explicit module entitlement | Workspace + member + module key; granted/revoked; actor and reason |
+| `approval_requests` | Consequential-action approval workflow | Target action/resource, requester, status, expiry, immutable decision metadata |
+| `approval_events` | Append-only audit history | Request ID, actor, event type, timestamp, reason; no client-side mutation |
+| `integration_connections` | External system connection metadata | Workspace scope, provider, secret reference only; never store raw OAuth/API secrets in ordinary rows |
+
+Initial roles should be deliberately small: `founder`, `admin`, `manager`, and `member`. Roles are not interchangeable with module grants: a role may authorize administration of grants, while each module still requires an explicit entitlement. Only a verified founder authority may approve governance-sensitive actions. The founder's authority must come from a server-controlled assignment, not user-editable Supabase metadata.
+
+RLS policies for these tables must scope rows to the workspace(s) the current subject is actively a member of, with write policies separated by action and role. Enforce the same policy in server-side service functions; RLS is defense in depth, not a replacement for authorization. Use transactions for membership/grant changes and append approval events atomically. Revoke module grants and pending approvals when membership is suspended or revoked.
+
+### Test coverage gap found
+
+The existing `rls-policies.integration.test.ts` file is not a live database integration test: it mocks `dbActions` and simulates RLS behavior in JavaScript. `with-rls.test.ts` also mocks the database transaction. These are useful unit tests, but they do not prove PostgreSQL policy enforcement or isolation across pooled connections. Before adding workspace tables, add a real disposable-Postgres CI job that:
+1. Creates two distinct users and two workspaces.
+2. Exercises reads and writes under each user's `withRLS` transaction.
+3. Proves cross-workspace reads and writes are denied.
+4. Proves a missing identity cannot read private workspace records.
+5. Reuses pooled connections across alternating users to prove transaction-local identity does not leak.
+6. Tests revocation, approval expiry, and append-only audit behavior.
+
+No workspace tables, migrations, or database settings have been changed. This section is a reviewed implementation design, not a claim that the controls already exist.
