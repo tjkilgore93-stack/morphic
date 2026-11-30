@@ -16,6 +16,8 @@ export interface VerifiedModuleApproval {
   moduleId: string
   status: 'approved' | 'pending' | 'rejected' | 'revoked'
   approvedByUserId: string
+  /** Resolved from the trusted approval authority, never client input. */
+  approvedByRole: 'founder' | 'admin' | 'member'
 }
 
 export type ModuleAccessReason =
@@ -76,7 +78,8 @@ export function authorizeHyperfyaModuleAccess(input: {
     if (
       approval.status !== 'approved' ||
       !approval.approvedByUserId ||
-      approval.approvedByUserId === userId
+      approval.approvedByUserId === userId ||
+      approval.approvedByRole !== 'founder'
     ) {
       return { allowed: false, reason: 'approval-invalid' }
     }
