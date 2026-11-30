@@ -172,6 +172,35 @@ CREATE TRIGGER "workspace_member_identity_guard"
 BEFORE UPDATE ON "workspace_members"
 FOR EACH ROW EXECUTE FUNCTION "hyperfya_guard_workspace_member_update"();
 --> statement-breakpoint
+CREATE FUNCTION "hyperfya_guard_module_grant_update"()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+BEGIN
+  IF NEW.workspace_id <> OLD.workspace_id
+     OR NEW.user_id <> OLD.user_id
+     OR NEW.module_id <> OLD.module_id THEN
+    RAISE EXCEPTION 'Module grant identity is immutable';
+  END IF;
+  IF NEW.granted_by_user_id <> OLD.granted_by_user_id
+     AND NEW.granted_by_user_id <> nullif(current_setting('app.current_user_id', true), '') THEN
+    RAISE EXCEPTION 'Module grant actor must match the authenticated workspace user';
+  END IF;
+  IF NEW.status = 'revoked' AND NEW.revoked_at IS NULL THEN
+    RAISE EXCEPTION 'Revoked module grants require a revocation timestamp';
+  END IF;
+  IF NEW.status = 'active' AND NEW.revoked_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Active module grants cannot retain a revocation timestamp';
+  END IF;
+  RETURN NEW;
+END;
+$;
+--> statement-breakpoint
+CREATE TRIGGER "module_grant_identity_guard"
+BEFORE UPDATE ON "module_grants"
+FOR EACH ROW EXECUTE FUNCTION "hyperfya_guard_module_grant_update"();
+--> statement-breakpoint
 CREATE FUNCTION "hyperfya_guard_approval_request_update"()
 RETURNS trigger
 LANGUAGE plpgsql
