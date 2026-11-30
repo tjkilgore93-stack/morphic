@@ -64,7 +64,7 @@ export async function createWorkspace(name: string) {
     })
 
     await tx.insert(moduleGrants).values(
-      ['command-center', 'ai-studio'].map(moduleId => ({
+      ['command-center', 'ai-studio', 'governance'].map(moduleId => ({
         id: generateId(),
         workspaceId,
         userId: user.id,
@@ -123,7 +123,8 @@ export async function resolveWorkspaceAccess(
     const [membership] = await tx
       .select({
         userId: workspaceMembers.userId,
-        status: workspaceMembers.status
+        status: workspaceMembers.status,
+        role: workspaceMembers.role
       })
       .from(workspaceMembers)
       .where(
@@ -150,6 +151,7 @@ export async function resolveWorkspaceAccess(
     return {
       userId: membership.userId,
       membershipStatus: membership.status as WorkspaceMemberStatus,
+      role: membership.role as WorkspaceRole,
       moduleGrants: grants.map(grant => grant.moduleId)
     }
   })
