@@ -162,6 +162,7 @@ export async function resolveModuleApproval(
       .where(
         and(
           eq(approvalRequests.workspaceId, workspaceId),
+          eq(approvalRequests.requesterUserId, user.id),
           eq(approvalRequests.moduleId, moduleId),
           eq(approvalRequests.status, 'approved'),
           gt(approvalRequests.expiresAt, new Date())
