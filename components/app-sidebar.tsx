@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { isAnonymousMode } from '@/lib/auth/provider'
 import { cn } from '@/lib/utils'
 
+import { hyperfyaModules } from '@/lib/hyperfya/modules'
+
 import {
   Sidebar,
   SidebarContent,
@@ -36,6 +38,14 @@ export default function AppSidebar() {
       </SidebarHeader>
       <SidebarContent className="flex flex-col px-2 py-4 h-full">
         <SidebarMenu>
+          {hyperfyaModules.map(module => (
+            <SidebarMenuButton key={module.id} asChild>
+              <Link href={module.href}>
+                <span aria-hidden="true" className="text-[10px] font-bold text-[#d6ad55]">◆</span>
+                <span>{module.label}</span>
+              </Link>
+            </SidebarMenuButton>
+          ))}
           <NewChatMenuItem />
           {libraryAvailable && <LibraryMenuItem />}
           {libraryAvailable && (
