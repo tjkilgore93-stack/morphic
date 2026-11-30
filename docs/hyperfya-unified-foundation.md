@@ -1,0 +1,119 @@
+# Hyperfya Unified Workspace Foundation
+
+**Status:** Development-only foundation plan  
+**Host application:** Morphic  
+**Implementation branch:** `feature/hyperfya-workspace-foundation`  
+**Production status:** No production systems, data, credentials, DNS, or deployments are changed by this work.
+
+## Objective
+
+Evolve Morphic into the primary, mobile-first Hyperfya workspace while integrating existing Dynafuse capabilities through explicit, authenticated module adapters. This is an integration architecture, not a source-code merger.
+
+## System boundaries
+
+| System | Responsibility | Integration rule |
+|---|---|---|
+| Morphic | Primary workspace shell, AI interaction, navigation, module entry points | Owns the user-facing workspace experience |
+| Hyperfya Auth | Identity and session authority | Must be verified before protected modules are exposed; do not equate user IDs across providers without an explicit mapping |
+| GitSync | Native developer and Git operations | Remains a separate client; mutations require policy checks and human approval |
+| Ingestion Engine | Document ingestion and processing | Remains a separate service and retains its existing Supabase project and data |
+| Hyperfy | 3D worlds and virtual experiences | Remains a separate product/runtime; integrate through documented APIs or links |
+| Dynafuse Operations | Governance, decisions, risks, and operating procedures | Remains the authoritative operations register |
+| Evidence Workbench | Evidence, source traceability, and claim verification | Integrate as a knowledge capability; preserve evidence provenance |
+
+## Workspace navigation
+
+1. Command Center — work overview, assigned actions, system health, and pending approvals.
+2. AI Studio — Morphic search, research, and agent workflows.
+3. Developer Studio — GitSync entry point, repositories, development tasks, and build status.
+4. Knowledge Center — library, ingestion jobs, evidence records, and verified research.
+5. Team Operations — roles, work queues, projects, and operating procedures.
+6. Virtual Worlds — Hyperfy worlds and related experiences.
+7. Governance & Approvals — decision register, risk review, and approval queue.
+
+On narrow screens, expose the highest-frequency destinations in a compact bottom navigation and place secondary destinations in an accessible drawer. Navigation visibility is not authorization: every protected route and action must enforce access on the server.
+
+## Module contract
+
+Each module must declare:
+- A stable module ID and display name.
+- Its owning system and integration type.
+- Its entry route or external destination.
+- Required capabilities/roles.
+- Whether it is read-only or can request mutations.
+- Health/status reporting behavior.
+- An explicit unavailable/error state.
+
+Module discovery must never grant access. The server must independently authorize every request.
+
+## Action and approval policy
+
+- Read-only status, search, and inspection may be available to authorized users.
+- Staging, unstaging, commits, branch changes, deployments, data changes, billing changes, and access changes are not silent actions.
+- Destructive actions, force operations, production changes, and irreversible data operations are blocked by default and require explicit approval with a scoped impact summary.
+- AI may prepare a proposed action; it cannot approve its own consequential action.
+- Record actor, action, target, decision, timestamp, and outcome for auditable operations.
+
+## Identity and data isolation
+
+- Do not assume Morphic, Hyperfya Auth, Ingestion Engine, or Hyperfy user identifiers are interchangeable.
+- Define and test an explicit identity mapping before cross-system user data is joined.
+- Enforce authorization server-side and tenant/workspace isolation at the data layer.
+- Do not place GitHub tokens, SSH keys, signing keys, or AI-provider secrets in a shared application database.
+- Keep service credentials scoped to the minimum required operations.
+
+## Visual direction
+
+Use a restrained black-and-gold system:
+- Base: `#090909`
+- Surface: `#141414`
+- Elevated surface: `#1C1C1C`
+- Gold accent: `#D6AD55`
+- Highlight: `#F2D58A`
+- Primary text: `#F5F5F5`
+- Secondary text: `#A3A3A3`
+- Border: `#33302A`
+
+Preserve accessible contrast, visible focus states, reduced-motion preferences, and responsive behavior. Prefer existing Morphic design tokens and components over a parallel design system.
+
+## Delivery sequence
+
+### Foundation 0 — this branch
+- Preserve Morphic main and all connected systems.
+- Record architecture boundaries and module contract.
+- Build the branded shell and navigation without enabling cross-system mutations.
+
+### Foundation 1 — secure workspace
+- Verify the authentication provider and session behavior.
+- Add role/capability-aware server authorization.
+- Separate application runtime database permissions from migration permissions.
+- Add cross-user and cross-workspace isolation tests.
+
+### Foundation 2 — read-only integrations
+- Add typed adapters and health/status checks.
+- Connect read-only module views one system at a time.
+- Handle unavailable services without exposing secrets or leaking tenant data.
+
+### Foundation 3 — approval-gated actions
+- Add a central approval policy and durable audit events.
+- Require human approval for repository mutations and consequential operations.
+- Keep production actions disabled until separately reviewed and approved.
+
+### Release gate
+No production release until build, lint, typecheck, authorization, isolation, audit, backup/restore, and rollback checks pass; integration owners review their boundaries; and the founder explicitly approves the release.
+
+## Known source-audit cautions
+
+- Morphic's local Docker defaults include anonymous mode; they are development defaults, not acceptable production access policy for Hyperfya.
+- The inspected Docker configuration uses the same database identity for normal and restricted URLs; production must establish genuine least-privilege separation.
+- Morphic's analytics import is conditionally rendered for cloud deployment; review optional hosted dependencies before self-hosting.
+- Existing Morphic authentication supports multiple providers. Hyperfya Auth integration must be proven through a supported adapter and session validation, not assumed.
+- Existing connected systems have independent licenses and data boundaries. Review license obligations before copying or redistributing source code.
+
+## Non-goals for this phase
+
+- No production deployment or infrastructure changes.
+- No DNS, customer-data, or credential changes.
+- No database migrations or data consolidation.
+- No merging GitSync, Hyperfy, Ingestion Engine, or Dynafuse Operations source into Morphic.
+- No enabling billing, payment entitlements, or production automation.
