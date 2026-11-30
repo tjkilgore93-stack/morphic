@@ -5,6 +5,7 @@ import { authorizeHyperfyaModuleAccess } from './module-access'
 const activeAccess = {
   userId: 'user-1',
   membershipStatus: 'active' as const,
+  role: 'member' as const,
   moduleGrants: ['ai-studio', 'governance']
 }
 
@@ -132,6 +133,21 @@ describe('authorizeHyperfyaModuleAccess', () => {
           approvedByUserId: 'founder',
           approvedByRole: 'founder'
         }
+      })
+    ).toEqual({ allowed: true, reason: 'allowed' })
+  })
+
+  it('allows the founder to enter Governance to administer approvals', () => {
+    expect(
+      authorizeHyperfyaModuleAccess({
+        userId: 'founder-1',
+        access: {
+          userId: 'founder-1',
+          membershipStatus: 'active',
+          role: 'founder',
+          moduleGrants: ['governance']
+        },
+        moduleId: 'governance'
       })
     ).toEqual({ allowed: true, reason: 'allowed' })
   })
