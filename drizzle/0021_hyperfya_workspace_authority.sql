@@ -77,6 +77,8 @@ CREATE TABLE "approval_events" (
     REFERENCES "approval_requests"("id", "workspace_id") ON DELETE RESTRICT
 );
 --> statement-breakpoint
+CREATE INDEX "workspaces_owner_status_idx" ON "workspaces" ("owner_user_id", "status");
+--> statement-breakpoint
 CREATE INDEX "workspace_members_user_status_idx" ON "workspace_members" ("user_id", "status");
 --> statement-breakpoint
 CREATE INDEX "module_grants_user_status_idx" ON "module_grants" ("workspace_id", "user_id", "status");
