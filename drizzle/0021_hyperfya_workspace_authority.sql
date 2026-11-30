@@ -176,7 +176,7 @@ CREATE FUNCTION "hyperfya_guard_module_grant_update"()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $$
 BEGIN
   IF NEW.workspace_id <> OLD.workspace_id
      OR NEW.user_id <> OLD.user_id
@@ -195,7 +195,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 --> statement-breakpoint
 CREATE TRIGGER "module_grant_identity_guard"
 BEFORE UPDATE ON "module_grants"
