@@ -70,7 +70,7 @@ describe('authorizeHyperfyaModuleAccess', () => {
     ).toBe('module-not-integrated')
   })
 
-  it('requires a separately approved record for governance', () => {
+  it('requires a founder-approved record for governance', () => {
     const input = {
       userId: 'user-1',
       access: activeAccess,
@@ -86,7 +86,8 @@ describe('authorizeHyperfyaModuleAccess', () => {
         approval: {
           moduleId: 'governance',
           status: 'pending',
-          approvedByUserId: 'founder'
+          approvedByUserId: 'founder',
+          approvedByRole: 'founder'
         }
       }).reason
     ).toBe('approval-invalid')
@@ -96,13 +97,14 @@ describe('authorizeHyperfyaModuleAccess', () => {
         approval: {
           moduleId: 'governance',
           status: 'approved',
-          approvedByUserId: 'user-1'
+          approvedByUserId: 'user-1',
+          approvedByRole: 'founder'
         }
       }).reason
     ).toBe('approval-invalid')
   })
 
-  it('allows a granted module with independent approval', () => {
+  it('rejects an approval from a non-founder administrator', () => {
     expect(
       authorizeHyperfyaModuleAccess({
         userId: 'user-1',
@@ -111,7 +113,24 @@ describe('authorizeHyperfyaModuleAccess', () => {
         approval: {
           moduleId: 'governance',
           status: 'approved',
-          approvedByUserId: 'founder'
+          approvedByUserId: 'admin-2',
+          approvedByRole: 'admin'
+        }
+      }).reason
+    ).toBe('approval-invalid')
+  })
+
+  it('allows a granted module with founder approval', () => {
+    expect(
+      authorizeHyperfyaModuleAccess({
+        userId: 'user-1',
+        access: activeAccess,
+        moduleId: 'governance',
+        approval: {
+          moduleId: 'governance',
+          status: 'approved',
+          approvedByUserId: 'founder',
+          approvedByRole: 'founder'
         }
       })
     ).toEqual({ allowed: true, reason: 'allowed' })
@@ -126,7 +145,8 @@ describe('authorizeHyperfyaModuleAccess', () => {
         approval: {
           moduleId: 'ai-studio',
           status: 'approved',
-          approvedByUserId: 'founder'
+          approvedByUserId: 'founder',
+          approvedByRole: 'founder'
         }
       }).reason
     ).toBe('approval-required')
