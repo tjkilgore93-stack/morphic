@@ -194,3 +194,16 @@ The existing `rls-policies.integration.test.ts` file is not a live database inte
 6. Tests revocation, approval expiry, and append-only audit behavior.
 
 No workspace tables, migrations, or database settings have been changed. This section is a reviewed implementation design, not a claim that the controls already exist.
+
+### PostgreSQL RLS integration test implementation
+
+A real-database integration test now exists at `lib/db/__tests__/rls-postgres.integration.test.ts`. It is enabled when both `DATABASE_URL` (owner/setup connection) and `DATABASE_RESTRICTED_URL` (non-owner runtime connection) are configured. It uses the repository's migrated `chats` table and the actual `withRLS` helper to verify:
+- user A can read their private row but cannot read user B's row;
+- user B can read their own private row;
+- an unscoped runtime connection cannot read private rows;
+- user A cannot insert a row claiming user B as owner;
+- a transaction-local identity does not remain set after commit on a single-connection pool.
+
+The CI test job now provisions a disposable PostgreSQL 17 service, applies the repository migrations to that disposable database, creates a non-superuser/non-BYPASSRLS `app_user`, grants only the database/table privileges required by the test suite, and runs Vitest with the owner and restricted URLs separated. The workflow is configured for pushes to `feature/hyperfya-workspace-foundation` as well as `main`.
+
+**Execution status at documentation time:** GitHub's checks and Actions-run endpoints returned zero runs/checks for the latest workflow commits. Therefore the integration test and pipeline are implemented but have not yet been observed executing. Do not treat them as passing until a run appears and all required jobs succeed.
