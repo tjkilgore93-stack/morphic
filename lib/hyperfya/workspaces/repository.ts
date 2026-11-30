@@ -1,4 +1,4 @@
-import { and, eq, gt } from 'drizzle-orm'
+import { and, desc, eq, gt } from 'drizzle-orm'
 
 import { getAuthProvider } from '@/lib/auth/provider'
 import { approvalEvents, approvalRequests, moduleGrants, workspaceMembers, workspaces } from '@/lib/db/hyperfya-workspace-schema'
@@ -161,7 +161,7 @@ export async function resolveModuleApproval(
           gt(approvalRequests.expiresAt, new Date())
         )
       )
-      .orderBy(approvalRequests.decidedAt)
+      .orderBy(desc(approvalRequests.decidedAt))
       .limit(1)
 
     if (!approval?.decidedByUserId) return null
@@ -391,6 +391,98 @@ export async function setWorkspaceMemberStatus(input: {
       }
     }
 
+    return member
+  })
+}
+
+/** Lists a workspace roster for the authenticated founder/admin/manager. */
+export async function listWorkspaceMembers(workspaceId: string) {
+  const user = await requireCurrentUser()
+  return withRLS(user.id, tx =>
+    tx
+      .select({
+        userId: workspaceMembers.userId,
+        role: workspaceMembers.role,
+        status: workspaceMembers.status,
+        createdAt: workspaceMembers.createdAt
+      })
+      .from(workspaceMembers)
+      .where(eq(workspaceMembers.workspaceId, workspaceId))
+      .orderBy(workspaceMembers.createdAt)
+  )
+}
+
+/** Assigns or reactivates an explicit module grant for an active member. */
+export async function grantWorkspaceModuleAccess(input: {
+  workspaceId: string
+  memberUserId: string
+  moduleId: string
+}) {
+  const user = await requireCurrentUser()
+  return withRLS(user.id, async tx => {
+    const [member] = await tx
+      .select({ status: workspaceMembers.status })
+      .from(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, input.workspaceId),
+          eq(workspaceMembers.userId, input.memberUserId)
+        )
+      )
+      .limit(1)
+
+    if (!member || member.status !== 'active') {
+      throw new Error('Module access can only be granted to an active workspace member.')
+    }
+
+    const [grant] = await tx
+      .insert(moduleGrants)
+      .values({
+        id: generateId(),
+        workspaceId: input.workspaceId,
+        userId: input.memberUserId,
+        moduleId: input.moduleId,
+        grantedByUserId: user.id,
+        status: 'active'
+      })
+      .onConflictDoUpdate({
+        target: [moduleGrants.workspaceId, moduleGrants.userId, moduleGrants.moduleId],
+        set: {
+          grantedByUserId: user.id,
+          status: 'active',
+          createdAt: new Date(),
+          revokedAt: null
+        }
+      })
+      .returning()
+
+    if (!grant) throw new Error('Module grant could not be saved.')
+    return grant
+  })
+}
+
+/** Role changes are checked against the founder/admin hierarchy by PostgreSQL RLS. */
+export async function setWorkspaceMemberRole(input: {
+  workspaceId: string
+  memberUserId: string
+  role: WorkspaceRole
+}) {
+  const user = await requireCurrentUser()
+  return withRLS(user.id, async tx => {
+    const [member] = await tx
+      .update(workspaceMembers)
+      .set({ role: input.role, updatedAt: new Date() })
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, input.workspaceId),
+          eq(workspaceMembers.userId, input.memberUserId)
+        )
+      )
+      .returning()
+
+    if (!member) {
+      throw new Error('Role change denied or workspace member not found.')
+    }
     return member
   })
 }
