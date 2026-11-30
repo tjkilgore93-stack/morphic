@@ -18,7 +18,7 @@ export function CreateWorkspaceForm() {
     const form = event.currentTarget
     const formData = new FormData(form)
     setPending(true)
-    void createWorkspaceAction({ success: false }, formData)
+    void createWorkspaceAction(formData)
       .then(result => {
         if (!result.success) {
           setError(result.error ?? 'Workspace could not be created.')
