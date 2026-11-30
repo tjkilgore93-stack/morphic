@@ -28,18 +28,18 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { UsageBudgetProvider } from '@/components/usage-budget-provider'
 
 import './globals.css'
+import './hyperfya-theme.css'
 
 const fontSans = FontSans({
   subsets: ['latin'],
   variable: '--font-sans'
 })
 
-const title = 'Morphic'
+const title = 'Hyperfya'
 const description =
-  'A fully open-source AI-powered answer engine with a generative UI.'
+  'One connected workspace for AI, development, knowledge, team operations, and virtual worlds.'
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://morphic.sh'),
   title,
   description,
   openGraph: {
@@ -49,8 +49,7 @@ export const metadata: Metadata = {
   twitter: {
     title,
     description,
-    card: 'summary_large_image',
-    creator: '@miiura'
+    card: 'summary_large_image'
   }
 }
 
@@ -115,8 +114,7 @@ export default async function RootLayout({
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme="system"
-          enableSystem
+          defaultTheme="dark"
           disableTransitionOnChange
         >
           <PostHogProvider userId={user?.id ?? null}>
