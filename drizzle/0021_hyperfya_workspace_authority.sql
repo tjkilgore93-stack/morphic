@@ -56,6 +56,7 @@ CREATE TABLE "approval_requests" (
   CONSTRAINT "approval_requests_status_valid" CHECK ("status" IN ('pending', 'approved', 'rejected', 'revoked', 'expired')),
   CONSTRAINT "approval_requests_requester_fk" FOREIGN KEY ("workspace_id", "requester_user_id")
     REFERENCES "workspace_members"("workspace_id", "user_id") ON DELETE CASCADE,
+  CONSTRAINT "approval_requests_id_workspace_unique" UNIQUE ("id", "workspace_id"),
   CONSTRAINT "approval_requests_decision_consistent" CHECK (
     ("status" = 'pending' AND "decided_by_user_id" IS NULL AND "decided_at" IS NULL)
     OR
@@ -66,11 +67,14 @@ CREATE TABLE "approval_requests" (
 CREATE TABLE "approval_events" (
   "id" varchar(191) PRIMARY KEY NOT NULL,
   "workspace_id" varchar(191) NOT NULL,
-  "approval_request_id" varchar(191) NOT NULL REFERENCES "approval_requests"("id") ON DELETE RESTRICT,
+  "approval_request_id" varchar(191) NOT NULL,
   "actor_user_id" varchar(255) NOT NULL,
   "event_type" varchar(48) NOT NULL,
   "details" jsonb NOT NULL DEFAULT '{}'::jsonb,
-  "created_at" timestamptz NOT NULL DEFAULT now()
+  "created_at" timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT "approval_events_request_workspace_fk"
+    FOREIGN KEY ("approval_request_id", "workspace_id")
+    REFERENCES "approval_requests"("id", "workspace_id") ON DELETE RESTRICT
 );
 --> statement-breakpoint
 CREATE INDEX "workspace_members_user_status_idx" ON "workspace_members" ("user_id", "status");
@@ -165,6 +169,39 @@ $$;
 CREATE TRIGGER "workspace_member_identity_guard"
 BEFORE UPDATE ON "workspace_members"
 FOR EACH ROW EXECUTE FUNCTION "hyperfya_guard_workspace_member_update"();
+--> statement-breakpoint
+CREATE FUNCTION "hyperfya_guard_approval_request_update"()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public
+AS $
+BEGIN
+  IF NEW.workspace_id <> OLD.workspace_id
+     OR NEW.requester_user_id <> OLD.requester_user_id
+     OR NEW.module_id <> OLD.module_id
+     OR NEW.action <> OLD.action
+     OR NEW.reason <> OLD.reason
+     OR NEW.requested_at <> OLD.requested_at THEN
+    RAISE EXCEPTION 'Approval request identity and submitted reason are immutable';
+  END IF;
+
+  IF OLD.status = 'pending' AND NEW.status NOT IN ('approved', 'rejected', 'expired') THEN
+    RAISE EXCEPTION 'Invalid approval request state transition';
+  END IF;
+  IF OLD.status = 'approved' AND NEW.status NOT IN ('revoked', 'expired') THEN
+    RAISE EXCEPTION 'Approved requests may only be revoked or expired';
+  END IF;
+  IF OLD.status IN ('rejected', 'revoked', 'expired') THEN
+    RAISE EXCEPTION 'Closed approval requests are immutable';
+  END IF;
+
+  RETURN NEW;
+END;
+$;
+--> statement-breakpoint
+CREATE TRIGGER "approval_request_identity_guard"
+BEFORE UPDATE ON "approval_requests"
+FOR EACH ROW EXECUTE FUNCTION "hyperfya_guard_approval_request_update"();
 --> statement-breakpoint
 ALTER TABLE "workspaces" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
