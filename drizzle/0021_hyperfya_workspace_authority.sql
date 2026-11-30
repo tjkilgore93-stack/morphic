@@ -187,7 +187,7 @@ BEGIN
     RAISE EXCEPTION 'Approval request identity and submitted reason are immutable';
   END IF;
 
-  IF OLD.status = 'pending' AND NEW.status NOT IN ('approved', 'rejected', 'expired') THEN
+  IF OLD.status = 'pending' AND NEW.status NOT IN ('approved', 'rejected', 'revoked', 'expired') THEN
     RAISE EXCEPTION 'Invalid approval request state transition';
   END IF;
   IF OLD.status = 'approved' AND NEW.status NOT IN ('revoked', 'expired') THEN
@@ -320,6 +320,25 @@ WITH CHECK (
   AND decided_at IS NOT NULL
   AND status IN ('approved','rejected','revoked','expired')
   AND (status <> 'approved' OR (expires_at IS NOT NULL AND expires_at > now()))
+);
+--> statement-breakpoint
+CREATE POLICY "approval_requests_admin_revoke_inactive_requester"
+ON "approval_requests" FOR UPDATE TO public
+USING (
+  public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin'])
+  AND status = 'pending'
+  AND EXISTS (
+    SELECT 1 FROM public.workspace_members AS wm
+    WHERE wm.workspace_id = approval_requests.workspace_id
+      AND wm.user_id = approval_requests.requester_user_id
+      AND wm.status IN ('suspended','revoked')
+  )
+)
+WITH CHECK (
+  public.hyperfya_has_workspace_role(workspace_id, ARRAY['founder','admin'])
+  AND status = 'revoked'
+  AND decided_by_user_id = nullif(current_setting('app.current_user_id', true), '')
+  AND decided_at IS NOT NULL
 );
 --> statement-breakpoint
 CREATE POLICY "approval_events_read_managers"
