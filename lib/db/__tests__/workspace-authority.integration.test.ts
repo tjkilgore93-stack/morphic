@@ -18,6 +18,7 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
   const adminA = `${suffix}-admin-a`
   const requestByMember = `${suffix}-request-member`
   const requestByFounder = `${suffix}-request-founder`
+  const requestForSuspendedMember = `${suffix}-request-suspended`
   let owner: ReturnType<typeof postgres>
 
   beforeAll(async () => {
@@ -49,7 +50,8 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
           (id, workspace_id, requester_user_id, module_id, action, reason)
         VALUES
           (${requestByMember}, ${workspaceA}, ${memberA}, 'governance', 'publish-policy', 'Needs founder review'),
-          (${requestByFounder}, ${workspaceA}, ${founderA}, 'governance', 'change-owner-policy', 'Self-approval must be blocked')
+          (${requestByFounder}, ${workspaceA}, ${founderA}, 'governance', 'change-owner-policy', 'Self-approval must be blocked'),
+          (${requestForSuspendedMember}, ${workspaceA}, ${memberA}, 'governance', 'deploy-integration', 'Must be revoked on suspension')
       `
     })
   })
@@ -127,6 +129,17 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
     expect(rows).toEqual([])
   })
 
+  it('does not let an admin promote a user to admin', async () => {
+    await expect(
+      withRLS(adminA, tx =>
+        tx.execute(sql`
+          INSERT INTO workspace_members (id, workspace_id, user_id, role)
+          VALUES (${`${suffix}-forbidden-admin`}, ${workspaceA}, ${`${suffix}-new-admin`}, 'admin')
+        `)
+      )
+    ).rejects.toThrow(/row-level security policy/i)
+  })
+
   it('allows a different founder to approve a pending request with an expiry', async () => {
     const rows = await withRLS(founderA, tx =>
       tx.execute(sql`
@@ -142,5 +155,56 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
     expect(rows).toHaveLength(1)
     expect(rows[0]?.status).toBe('approved')
     expect(rows[0]?.decided_by_user_id).toBe(founderA)
+  })
+
+  it('revokes a suspended member’s grants and pending approvals in one transaction', async () => {
+    await withRLS(founderA, async tx => {
+      await tx.execute(sql`
+        UPDATE workspace_members
+        SET status = 'suspended'
+        WHERE workspace_id = ${workspaceA} AND user_id = ${memberA}
+      `)
+      await tx.execute(sql`
+        UPDATE module_grants
+        SET status = 'revoked', revoked_at = now()
+        WHERE workspace_id = ${workspaceA}
+          AND user_id = ${memberA}
+          AND status = 'active'
+      `)
+      const revoked = await tx.execute(sql`
+        UPDATE approval_requests
+        SET status = 'revoked',
+            decided_by_user_id = ${founderA},
+            decided_at = now(),
+            decision_note = 'Automatically revoked after membership suspension'
+        WHERE workspace_id = ${workspaceA}
+          AND requester_user_id = ${memberA}
+          AND status = 'pending'
+        RETURNING id
+      `)
+      for (const request of revoked) {
+        await tx.execute(sql`
+          INSERT INTO approval_events
+            (id, workspace_id, approval_request_id, actor_user_id, event_type, details)
+          VALUES
+            (${`${suffix}-event-${request.id}`}, ${workspaceA}, ${request.id}, ${founderA},
+             'membership_access_revoked', '{}'::jsonb)
+        `)
+      }
+    })
+
+    const grantRows = await withRLS(memberA, tx =>
+      tx.execute(sql`
+        SELECT status FROM module_grants
+        WHERE workspace_id = ${workspaceA} AND user_id = ${memberA}
+      `)
+    )
+    const approvalRows = await withRLS(founderA, tx =>
+      tx.execute(sql`
+        SELECT status FROM approval_requests WHERE id = ${requestForSuspendedMember}
+      `)
+    )
+    expect(grantRows.map(row => row.status)).toEqual(['revoked'])
+    expect(approvalRows.map(row => row.status)).toEqual(['revoked'])
   })
 })
