@@ -1,0 +1,146 @@
+import { sql } from 'drizzle-orm'
+import postgres from 'postgres'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+
+import { withRLS } from '@/lib/db/with-rls'
+
+const ownerUrl = process.env.DATABASE_URL
+const restrictedUrl = process.env.DATABASE_RESTRICTED_URL
+const enabled = Boolean(ownerUrl && restrictedUrl)
+
+describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', () => {
+  const suffix = `workspace-it-${process.pid}-${Date.now()}`
+  const workspaceA = `${suffix}-a`
+  const workspaceB = `${suffix}-b`
+  const founderA = `${suffix}-founder-a`
+  const founderB = `${suffix}-founder-b`
+  const memberA = `${suffix}-member-a`
+  const adminA = `${suffix}-admin-a`
+  const requestByMember = `${suffix}-request-member`
+  const requestByFounder = `${suffix}-request-founder`
+  let owner: ReturnType<typeof postgres>
+
+  beforeAll(async () => {
+    owner = postgres(ownerUrl!, { max: 1, prepare: false })
+    await owner.begin(async tx => {
+      await tx`
+        INSERT INTO workspaces (id, name, owner_user_id)
+        VALUES
+          (${workspaceA}, 'Workspace A', ${founderA}),
+          (${workspaceB}, 'Workspace B', ${founderB})
+      `
+      await tx`
+        INSERT INTO workspace_members (id, workspace_id, user_id, role)
+        VALUES
+          (${`${suffix}-m1`}, ${workspaceA}, ${founderA}, 'founder'),
+          (${`${suffix}-m2`}, ${workspaceA}, ${memberA}, 'member'),
+          (${`${suffix}-m3`}, ${workspaceA}, ${adminA}, 'admin'),
+          (${`${suffix}-m4`}, ${workspaceB}, ${founderB}, 'founder')
+      `
+      await tx`
+        INSERT INTO module_grants
+          (id, workspace_id, user_id, module_id, granted_by_user_id)
+        VALUES
+          (${`${suffix}-g1`}, ${workspaceA}, ${memberA}, 'ai-studio', ${founderA}),
+          (${`${suffix}-g2`}, ${workspaceB}, ${founderB}, 'ai-studio', ${founderB})
+      `
+      await tx`
+        INSERT INTO approval_requests
+          (id, workspace_id, requester_user_id, module_id, action, reason)
+        VALUES
+          (${requestByMember}, ${workspaceA}, ${memberA}, 'governance', 'publish-policy', 'Needs founder review'),
+          (${requestByFounder}, ${workspaceA}, ${founderA}, 'governance', 'change-owner-policy', 'Self-approval must be blocked')
+      `
+    })
+  })
+
+  afterAll(async () => {
+    if (!owner) return
+    await owner`DELETE FROM approval_events WHERE workspace_id = ${workspaceA}`
+    await owner`DELETE FROM approval_requests WHERE workspace_id = ${workspaceA}`
+    await owner`DELETE FROM module_grants WHERE workspace_id IN (${workspaceA}, ${workspaceB})`
+    await owner`DELETE FROM workspace_members WHERE workspace_id IN (${workspaceA}, ${workspaceB})`
+    await owner`DELETE FROM workspaces WHERE id IN (${workspaceA}, ${workspaceB})`
+    await owner.end()
+  })
+
+  it('isolates workspace reads between two users', async () => {
+    const rows = await withRLS(founderA, tx =>
+      tx.execute(sql`SELECT id FROM workspaces ORDER BY id`)
+    )
+    const ids = rows.map(row => row.id)
+    expect(ids).toContain(workspaceA)
+    expect(ids).not.toContain(workspaceB)
+  })
+
+  it('limits module-grant visibility to the grantee or workspace managers', async () => {
+    const own = await withRLS(memberA, tx =>
+      tx.execute(sql`SELECT module_id FROM module_grants WHERE workspace_id = ${workspaceA}`)
+    )
+    const foreign = await withRLS(memberA, tx =>
+      tx.execute(sql`SELECT module_id FROM module_grants WHERE workspace_id = ${workspaceB}`)
+    )
+    expect(own.map(row => row.module_id)).toEqual(['ai-studio'])
+    expect(foreign).toEqual([])
+  })
+
+  it('does not let ordinary members create module grants', async () => {
+    await expect(
+      withRLS(memberA, tx =>
+        tx.execute(sql`
+          INSERT INTO module_grants
+            (id, workspace_id, user_id, module_id, granted_by_user_id)
+          VALUES
+            (${`${suffix}-forbidden-grant`}, ${workspaceA}, ${memberA}, 'developer-studio', ${memberA})
+        `)
+      )
+    ).rejects.toThrow(/row-level security policy/i)
+  })
+
+  it('does not allow a founder to approve their own request', async () => {
+    const rows = await withRLS(founderA, tx =>
+      tx.execute(sql`
+        UPDATE approval_requests
+        SET status = 'approved',
+            decided_by_user_id = ${founderA},
+            decided_at = now(),
+            expires_at = now() + interval '1 day'
+        WHERE id = ${requestByFounder}
+        RETURNING id
+      `)
+    )
+    expect(rows).toEqual([])
+  })
+
+  it('does not allow an admin to decide a founder-gated request', async () => {
+    const rows = await withRLS(adminA, tx =>
+      tx.execute(sql`
+        UPDATE approval_requests
+        SET status = 'approved',
+            decided_by_user_id = ${adminA},
+            decided_at = now(),
+            expires_at = now() + interval '1 day'
+        WHERE id = ${requestByMember}
+        RETURNING id
+      `)
+    )
+    expect(rows).toEqual([])
+  })
+
+  it('allows a different founder to approve a pending request with an expiry', async () => {
+    const rows = await withRLS(founderA, tx =>
+      tx.execute(sql`
+        UPDATE approval_requests
+        SET status = 'approved',
+            decided_by_user_id = ${founderA},
+            decided_at = now(),
+            expires_at = now() + interval '1 day'
+        WHERE id = ${requestByMember}
+        RETURNING id, status, decided_by_user_id
+      `)
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.status).toBe('approved')
+    expect(rows[0]?.decided_by_user_id).toBe(founderA)
+  })
+})
