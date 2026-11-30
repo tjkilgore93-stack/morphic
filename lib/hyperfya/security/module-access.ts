@@ -8,6 +8,7 @@ import { getHyperfyaModule } from '@/lib/hyperfya/modules'
 export interface VerifiedWorkspaceAccess {
   userId: string
   membershipStatus: 'active' | 'suspended' | 'revoked'
+  role: 'founder' | 'admin' | 'manager' | 'member'
   /** Explicit module grants resolved by a trusted server-side data source. */
   moduleGrants: readonly string[]
 }
@@ -72,6 +73,11 @@ export function authorizeHyperfyaModuleAccess(input: {
   }
 
   if (module.status === 'approval-gated') {
+    // The founder must be able to enter Governance to review and decide requests.
+    // Other members still require a separate, non-self founder approval.
+    if (access.role === 'founder') {
+      return { allowed: true, reason: 'allowed' }
+    }
     if (!approval || approval.moduleId !== moduleId) {
       return { allowed: false, reason: 'approval-required' }
     }
