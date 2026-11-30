@@ -176,7 +176,7 @@ CREATE FUNCTION "hyperfya_guard_approval_request_update"()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public
-AS $
+AS $$
 BEGIN
   IF NEW.workspace_id <> OLD.workspace_id
      OR NEW.requester_user_id <> OLD.requester_user_id
@@ -199,7 +199,7 @@ BEGIN
 
   RETURN NEW;
 END;
-$;
+$$;
 --> statement-breakpoint
 CREATE TRIGGER "approval_request_identity_guard"
 BEFORE UPDATE ON "approval_requests"
