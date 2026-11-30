@@ -112,7 +112,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.workspace_members AS wm
@@ -121,7 +121,7 @@ AS $
       AND wm.status = 'active'
       AND wm.role = ANY (p_allowed_roles)
   );
-$;
+$$;
 --> statement-breakpoint
 CREATE FUNCTION "hyperfya_is_workspace_owner"(
   p_workspace_id varchar,
