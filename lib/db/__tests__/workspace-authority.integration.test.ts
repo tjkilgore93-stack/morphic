@@ -99,6 +99,20 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
     ).rejects.toThrow(/row-level security policy/i)
   })
 
+  it('prevents a founder from reassigning an existing module grant', async () => {
+    await expect(
+      withRLS(founderA, tx =>
+        tx.execute(sql`
+          UPDATE module_grants
+          SET user_id = ${founderA}
+          WHERE workspace_id = ${workspaceA}
+            AND user_id = ${memberA}
+            AND module_id = 'ai-studio'
+        `)
+      )
+    ).rejects.toThrow(/module grant identity is immutable/i)
+  })
+
   it('does not allow a founder to approve their own request', async () => {
     const rows = await withRLS(founderA, tx =>
       tx.execute(sql`
