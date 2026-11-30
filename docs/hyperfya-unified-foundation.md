@@ -207,3 +207,40 @@ A real-database integration test now exists at `lib/db/__tests__/rls-postgres.in
 The CI test job now provisions a disposable PostgreSQL 17 service, applies the repository migrations to that disposable database, creates a non-superuser/non-BYPASSRLS `app_user`, grants only the database/table privileges required by the test suite, and runs Vitest with the owner and restricted URLs separated. The workflow is configured for pushes to `feature/hyperfya-workspace-foundation` as well as `main`.
 
 **Execution status at documentation time:** GitHub's checks and Actions-run endpoints returned zero runs/checks for the latest workflow commits. Therefore the integration test and pipeline are implemented but have not yet been observed executing. Do not treat them as passing until a run appears and all required jobs succeed.
+
+
+### Workspace authority implementation — development branch only
+
+The first database-backed authority layer is now implemented in this branch.
+
+**Migration:** `drizzle/0021_hyperfya_workspace_authority.sql` (registered in the Drizzle migration journal; not applied to any existing database).
+
+**Tables introduced:**
+- `workspaces`: workspace owner and active/suspended state.
+- `workspace_members`: one membership per user/workspace, with founder/admin/manager/member roles and active/suspended/revoked status.
+- `module_grants`: explicit per-user, per-workspace module grants.
+- `approval_requests`: module/action-specific requests with requester, decision-maker, decision note, and mandatory expiry for approved requests.
+- `approval_events`: append-only approval history linked to the request and workspace.
+
+**Database enforcement:**
+- RLS is enabled on all five tables.
+- Membership helper functions use fixed search paths and `SECURITY DEFINER` to avoid recursive RLS checks; they expose only boolean authorization results.
+- Suspended workspaces and inactive memberships fail the active membership check.
+- Founder membership identity cannot be reassigned, demoted, or suspended through ordinary membership updates.
+- Founders may appoint admins; admins may assign manager/member roles but cannot create or promote another admin.
+- Module grants require founder/admin authority and an active target membership.
+- Only a different founder can approve a founder-gated request; self-approval is denied.
+- Approved requests require a future expiry. Request identity and submitted reason are immutable after submission.
+- Admins may revoke pending requests only after the requester has been suspended or revoked.
+- Approval events have no runtime UPDATE/DELETE grant and are protected by RLS.
+- Membership suspension/revocation is performed transactionally with active module-grant revocation and pending-approval closure by the repository operation.
+
+**Server-side repository:** `lib/hyperfya/workspaces/repository.ts` derives the actor from the configured server auth provider, then uses `withRLS` for workspace creation, workspace listing, access resolution, module approval requests/decisions, module grants, member role changes, roster reads, and membership suspension/revocation. Workspace creation atomically creates the founder membership and initial Command Center/AI Studio grants.
+
+**Typed database integration:** `lib/db/hyperfya-workspace-schema.ts` defines the new tables for Drizzle queries; `lib/db/index.ts` registers them with the runtime database client. The SQL migration remains authoritative for RLS policies, triggers, and constraints.
+
+**PostgreSQL integration coverage:** `lib/db/__tests__/workspace-authority.integration.test.ts` exercises cross-workspace isolation, grant visibility, member grant denial, admin promotion denial, founder-only approval, self-approval denial, approval expiry, and grant/request revocation after membership suspension. These tests are configured for the disposable PostgreSQL 17 CI service.
+
+**Not yet connected:** workspace creation and administration are not yet exposed through UI routes/server actions; no invitation or account-linking flow exists; the migration has not been applied to the existing Hyperfya Auth project or any production database. Do not treat this as deployed or production-ready.
+
+**Validation status:** GitHub currently reports no Actions runs/checks for the latest feature-branch commits. The tests and CI environment are authored, but no test, type-check, lint, formatting, or build result has been observed. Run the full pipeline and resolve failures before wiring these operations into the UI.
