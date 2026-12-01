@@ -155,6 +155,13 @@
       "when": 1795996800000,
       "tag": "0021_hyperfya_workspace_authority",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796083200000,
+      "tag": "0022_hyperfya_workspace_function_privileges",
+      "breakpoints": true
     }
   ]
 }
