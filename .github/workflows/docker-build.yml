@@ -6,6 +6,11 @@ on:
     types: [completed]
     branches: [main]
 
+# Cancel an older in-flight publish when a newer main-branch CI run completes.
+concurrency:
+  group: docker-publish-main
+  cancel-in-progress: true
+
 jobs:
   build:
     if: >-
