@@ -66,6 +66,32 @@ describe.skipIf(!enabled)('Hyperfya workspace authority PostgreSQL policies', ()
     await owner.end()
   })
 
+  it('limits SECURITY DEFINER helper execution to the runtime role', async () => {
+    const privileges = await owner`
+      SELECT
+        p.proname,
+        EXISTS (
+          SELECT 1
+          FROM aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) AS acl
+          WHERE acl.grantee = 0 AND acl.privilege_type = 'EXECUTE'
+        ) AS public_execute,
+        has_function_privilege('app_user', p.oid, 'EXECUTE') AS app_user_execute
+      FROM pg_proc AS p
+      INNER JOIN pg_namespace AS n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public'
+        AND p.proname IN (
+          'hyperfya_has_workspace_role',
+          'hyperfya_has_workspace_role_any_status',
+          'hyperfya_is_workspace_owner'
+        )
+      ORDER BY p.proname
+    `
+    expect(privileges).toHaveLength(3)
+    for (const privilege of privileges) {
+      expect(privilege.public_execute).toBe(false)
+      expect(privilege.app_user_execute).toBe(true)
+    }
+  })
   it('isolates workspace reads between two users', async () => {
     const rows = await withRLS(founderA, tx =>
       tx.execute(sql`SELECT id FROM workspaces ORDER BY id`)
