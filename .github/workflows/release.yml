@@ -117,8 +117,6 @@ jobs:
           CREATE ROLE app_user LOGIN PASSWORD 'app_user_password' NOSUPERUSER NOBYPASSRLS;
           GRANT CONNECT ON DATABASE morphic_test TO app_user;
           GRANT USAGE ON SCHEMA public TO app_user;
-          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
-          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
           SQL
         env:
           DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
@@ -128,6 +126,16 @@ jobs:
         env:
           DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
           DATABASE_SSL_DISABLED: 'true'
+
+      - name: Grant restricted test role access to migrated tables
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_user;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_user;
+          SQL
+        env:
+          DATABASE_URL: postgresql://morphic_owner:morphic_owner_password@localhost:5432/morphic_test
+
 
       - name: Run complete test suite
         run: bun run test
