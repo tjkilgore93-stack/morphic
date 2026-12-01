@@ -152,14 +152,14 @@ REVOKE ALL ON FUNCTION public.hyperfya_has_workspace_role(varchar, text[]) FROM 
 REVOKE ALL ON FUNCTION public.hyperfya_has_workspace_role_any_status(varchar, text[]) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.hyperfya_is_workspace_owner(varchar, varchar) FROM PUBLIC;
 --> statement-breakpoint
-DO $
+DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_user') THEN
     GRANT EXECUTE ON FUNCTION public.hyperfya_has_workspace_role(varchar, text[]) TO app_user;
     GRANT EXECUTE ON FUNCTION public.hyperfya_has_workspace_role_any_status(varchar, text[]) TO app_user;
     GRANT EXECUTE ON FUNCTION public.hyperfya_is_workspace_owner(varchar, varchar) TO app_user;
   END IF;
-END $;
+END $$;
 --> statement-breakpoint
 -- Membership identity and founder status are immutable through ordinary updates.
 CREATE FUNCTION "hyperfya_guard_workspace_member_update"()
