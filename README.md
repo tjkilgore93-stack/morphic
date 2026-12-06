@@ -114,6 +114,20 @@ Visit http://localhost:3000.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fmiurla%2Fmorphic&env=OPENAI_API_KEY,TAVILY_API_KEY,ENABLE_AUTH)
 
+## Development checks
+
+The GitHub Actions workflow uses Bun 1.2.12. Run the same checks locally before opening or updating a pull request:
+
+```bash
+bun lint
+bun typecheck
+bun format:check
+bun run test
+bun run build
+```
+
+The workflow runs lint, type checking, and formatting checks as separate jobs. Its test step runs `bun run test` when a Vitest configuration file is present; the build runs after the quality-check jobs succeed. The package declares Node.js 22.x for Node-based environments, while the CI workflow itself runs on Bun.
+
 ## Contributing
 
 We welcome contributions! Please see our [Contributing Guide](CONTRIBUTING.md) for details on how to get started, including local development setup.
